@@ -141,6 +141,8 @@ dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .about { padding: 12px 8px 2px; } .about h3 { font-size: 1.2rem; line-height: 1.25; margin: 0 0 2px; overflow-wrap: anywhere; }
 .about p { margin: 8px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .tools { display: flex; gap: 14px; } .tools .link { min-height: 44px; margin: 0; font-size: .84rem; color: var(--quiet); padding: 0 6px 0 0; }
-/* iPhone Safari sizes date boxes by itself unless its own styling is turned off. */
-input[type=date] { -webkit-appearance: none; appearance: none; display: block; max-width: 100%; height: 48px; }
-input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+/* iPhone Safari sizes date boxes by itself, so ours is drawn here and the real one sits on top, invisible. */
+.datebox { position: relative; display: flex; justify-content: space-between; align-items: center; height: 48px; overflow: hidden; font-size: 1.05rem; background: #fff; border: 1.5px solid #b9a48f; border-radius: 14px; padding: 0 12px; }
+.datebox::after { content: "▾"; color: var(--quiet); }
+.datebox input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.datebox:focus-within { outline: 3px solid var(--denim); outline-offset: 2px; }

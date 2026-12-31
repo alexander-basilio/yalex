@@ -6,6 +6,7 @@ const app = $('#app'), nav = $('#tabs'), dialog = $('#dialog'), tour = $('#tour'
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const peso = n => (n < 0 ? '−' : '') + '₱' + Math.abs(n).toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const shortDate = d => d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+const longDate = iso => iso ? new Date(iso + 'T00:00').toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Pumili ng petsa';
 const other = who => (who === 'alex' ? 'yanna' : 'alex');
 const chibi = (who, pose, alt = '') => `<img class="chibi ${pose}" src="img/${who}-${pose}.png" alt="${alt}">`;
 const stamp = who => `<img class="stamp" src="img/${who}-stamp.png" alt="">`;
@@ -335,7 +336,7 @@ const actions = {
     ask(e ? 'I-edit ang memory' : 'Bagong memory', 'journal', `<input type="hidden" name="id" value="${esc(e ? d.id : '')}">
       ${e ? '' : '<label>Photos (hanggang 6)<input name="photos" type="file" accept="image/*" multiple required></label>'}
       <label>Saan o ano ito?<input name="title" maxlength="60" required placeholder="Samgyup sa Tagaytay" value="${esc(e?.title)}"></label>
-      <label>Kailan?<input name="date" type="date" required value="${esc(e?.date || isoToday())}"></label>
+      <label>Kailan?<span class="datebox"><span>${longDate(e?.date || isoToday())}</span><input name="date" type="date" required value="${esc(e?.date || isoToday())}"></span></label>
       <label>Kuwento (optional)<textarea name="note" maxlength="600" rows="4" placeholder="Ano ang nakakatawa, masarap, o hindi mo makakalimutan?">${esc(e?.note)}</textarea></label>
       <p class="error" role="alert"></p>`);
   },
@@ -404,10 +405,12 @@ const forms = {
 };
 
 document.addEventListener('click', e => {
+  if (e.target.type === 'date') try { e.target.showPicker(); } catch {} // computers only open the calendar from its small icon
   const b = e.target.closest('[data-act]');
   if (b) actions[b.dataset.act](b.dataset, b);
 });
 document.addEventListener('input', e => {
+  if (e.target.type === 'date') e.target.previousElementSibling.textContent = longDate(e.target.value);
   // A stock needs both its code and its share count to be priced.
   const { code, shares } = e.target.form?.elements ?? {};
   if (code && shares) { shares.required = !!code.value; code.required = !!shares.value; }
