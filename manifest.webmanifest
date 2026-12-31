@@ -1,0 +1,10 @@
+{
+  "name": "Yalex",
+  "short_name": "Yalex",
+  "description": "Konti ngayon, atin bukas.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fdf6e4",
+  "theme_color": "#fdf6e4",
+  "icons": [{ "src": "img/icon.png", "sizes": "180x180", "type": "image/png" }]
+}
