@@ -53,3 +53,6 @@ button:active, .button:active { transform: scale(.98); }
 .gift button, .gift .button { background: #4b6b44; color: #fff; margin-top: 14px; }
 .gift output { display: block; margin-top: 12px; padding: 12px; border-radius: 12px; background: #f3ead5; font: 1rem/1.4 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 section > .hint { font-size: 1rem; font-weight: 700; color: #ffd98a; }
+.guide { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; margin: 16px 0 4px; }
+.guide svg { display: block; width: 100%; max-width: 170px; margin: 0 auto 8px; font-family: inherit; }
+.guide p { font-size: .88rem; line-height: 1.4; }
