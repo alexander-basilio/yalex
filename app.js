@@ -2,7 +2,7 @@ import { NAMES, DAYS, dayOf, dateOf, dueOn, paid, planFor, switchDay, monthly, s
 import { state, synced, listen, setMe, change, connect, createRoom, joinRoom, refreshPrices } from './store.js';
 
 const $ = s => document.querySelector(s);
-const app = $('#app'), nav = $('#tabs'), dialog = $('#dialog');
+const app = $('#app'), nav = $('#tabs'), dialog = $('#dialog'), tour = $('#tour');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const peso = n => (n < 0 ? '−' : '') + '₱' + Math.abs(n).toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const shortDate = d => d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
@@ -30,6 +30,47 @@ const IDEAS = [
   ['24-hour rule', 'Maghintay ng isang araw bago bumili ng wala sa plano. Hindi natuloy? Ipunin ang presyo.'],
   ['Monthly money date', '15 minutong kuwentuhan: nasaan na tayo, at ano ang plano sa susunod na buwan?'],
 ];
+
+// [tab, what to highlight, title, text]
+const TOUR = [
+  ['today', null, 'Welcome sa Yalex!', 'Dito natin iipunin ang para sa future natin. Ituturo ko sa iyo, saglit lang.'],
+  ['today', '.scene', 'Ang ipon ngayon', 'Makikita mo rito kung sino ang mag-iipon at magkano. Kapag naitabi mo na ang pera, i-tap ang "Naitabi ko na!"'],
+  ['today', '.walk', 'Sabay tayong lumalakad', 'Habang lumalaki ang ipon, lumalapit sina Capybara at Snorlax sa goal natin.'],
+  ['today', '#app [data-kind=extra]', 'May sobra ka?', 'Idagdag dito ang kahit anong halaga, kahit hindi mo araw.'],
+  ['ipon', '.plans', 'Pumili ng plano', 'Plan A: salitan tayo. Plan B: pareho araw-araw. Pag-usapan muna natin bago palitan.'],
+  ['ipon', '.bank', 'Ilipat sa bangko', 'Tuwing sahod, ilipat ang naitabi mo sa savings account, tapos i-tap ang button dito. Listahan lang ito, hindi nito ginagalaw ang pera.'],
+  ['ipon', '.legend', 'Ang 365 araw', 'Nasa ibaba ang buong taon. Nakalimot? I-tap ang araw mo para habulin. Walang penalty.'],
+  ['invest', '#app [data-act=invest]', 'Investments natin', 'Ilista rito ang GCash shares at iba pa. Kukunin ng app ang presyo ng stock.'],
+  ['ideas', '.pets', 'Mga ideas', 'Anim na paraan para makaipon pa tayong dalawa.'],
+  ['today', '.me', 'Ang code natin', 'I-tap ang mukha mo para makita ang code o ulitin ang guide na ito. Tara, simulan na natin!'],
+];
+let step = 0;
+
+function showStep(n) {
+  step = n;
+  const [stepTab, , title, text] = TOUR[n], last = n === TOUR.length - 1;
+  actions.tab({ tab: stepTab });
+  tour.innerHTML = `<div class="hole"></div><div class="bubble">${chibi(state.me, 'pet-cozy')}
+    <h2 id="tour-title">${title}</h2><p aria-live="polite">${text}</p>
+    <div class="pair">${n ? '<button class="secondary" data-act="tourBack">Bumalik</button>' : '<button class="secondary" data-act="tourEnd">Laktawan</button>'}
+      <button class="primary" data-act="tourNext" autofocus>${last ? 'Simulan na!' : 'Next'}</button></div>
+    <small>${n + 1} / ${TOUR.length}</small></div>`;
+  $(TOUR[n][1])?.scrollIntoView({ block: 'center' });
+  placeTour();
+  tour.querySelector('.primary').focus();
+}
+
+function placeTour() {
+  if (!tour.open || !tour.firstChild) return;
+  const target = TOUR[step][1] && $(TOUR[step][1]), hole = tour.querySelector('.hole'), bubble = tour.querySelector('.bubble');
+  if (!target) { hole.style.cssText = 'top:50%;left:50%;width:0;height:0'; bubble.style.top = `${(innerHeight - bubble.offsetHeight) / 2}px`; return; }
+  const r = target.getBoundingClientRect(), pad = 8;
+  hole.style.cssText = `top:${r.top - pad}px;left:${r.left - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
+  const below = r.bottom + pad + 12, fits = below + bubble.offsetHeight < innerHeight - 12;
+  bubble.style.top = `${fits ? below : Math.max(12, r.top - pad - 12 - bubble.offsetHeight)}px`;
+}
+
+function startTour() { tour.showModal(); showStep(0); }
 
 function todayView(day, s) {
   const { me, room } = state, them = other(me);
@@ -95,7 +136,7 @@ function iponView(day, s) {
         ${option('B', 'Plan B: Salubong', 'Pareho araw-araw. Hanggang ₱10,850 kada buwan ang bawat isa.')}
       </div>
     </section>
-    <section class="card">
+    <section class="card bank">
       <h2>Ililipat pa sa bangko</h2>
       ${['alex', 'yanna'].map(w => `<div class="row"><span class="who ${w}">${NAMES[w]}</span>
         <b>${s[w].toMove < 0 ? `${peso(-s[w].toMove)} sobra` : peso(s[w].toMove)}</b></div>`).join('')}
@@ -247,6 +288,7 @@ const actions = {
   settings() {
     dialog.innerHTML = `<form><h2>Settings</h2>
       ${state.code ? `<p>Code natin. Ibigay lang sa isa't isa, at itago ang kopya.</p><output class="code">${state.code}</output><button type="button" class="secondary" data-act="copy">Kopyahin</button>` : ''}
+      <button type="button" class="secondary" data-act="guide">Ulitin ang guide</button>
       <button type="button" class="secondary" data-act="swap">Ako si ${NAMES[other(state.me)]}</button>
       <button type="button" class="primary" data-act="close">Isara</button></form>`;
     dialog.showModal();
@@ -254,6 +296,10 @@ const actions = {
   async copy(_, button) { await navigator.clipboard.writeText(state.code); button.textContent = 'Nakopya na!'; },
   swap() { dialog.close(); setMe(other(state.me)); },
   close() { dialog.close(); },
+  guide() { dialog.close(); startTour(); },
+  tourNext() { step < TOUR.length - 1 ? showStep(step + 1) : actions.tourEnd(); },
+  tourBack() { showStep(step - 1); },
+  tourEnd() { tour.close(); },
   async create(_, button) {
     button.disabled = true;
     try { await createRoom(); } catch { button.disabled = false; $('.error').textContent = 'Hindi makakonekta. Subukan ulit.'; }
@@ -291,9 +337,17 @@ document.addEventListener('submit', e => {
   if (dialog.open) dialog.close();
   run?.(data);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); connect(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { update(); connect(); } });
 addEventListener('online', connect);
 
-listen(render);
-render();
+tour.addEventListener('close', () => { localStorage.setItem('toured', '1'); actions.tab({ tab: 'today' }); });
+addEventListener('resize', placeTour);
+
+function update() {
+  render();
+  if (tour.open) placeTour();
+  else if (!nav.hidden && !dialog.open && !localStorage.getItem('toured')) startTour(); // first time on this phone
+}
+listen(update);
+update();
 connect();
