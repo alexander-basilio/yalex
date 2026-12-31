@@ -1,5 +1,6 @@
 import { NAMES, DAYS, dayOf, dateOf, dueOn, paid, planFor, switchDay, monthly, summary, investTotals, valueOf } from './plan.js';
 import { state, synced, listen, setMe, change, connect, createRoom, joinRoom, refreshPrices, savePhoto, loadPhoto, deletePhoto } from './store.js';
+import { yearsIn, showMagazine } from './year.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app'), nav = $('#tabs'), dialog = $('#dialog'), tour = $('#tour');
@@ -207,6 +208,13 @@ function investView() {
 function journalView() {
   const entries = Object.entries(state.room.journal || {}).sort((a, b) => b[1].date.localeCompare(a[1].date) || b[0].localeCompare(a[0]));
   let month = '';
+  const shows = yearsIn(state.room.journal).map(year => {
+    const live = state.room.published?.['y' + year] === true;
+    return `<section class="card issue"><h2>Ang ${esc(year)} magazine natin</h2>
+      <p>${live ? 'Naka-publish na sa private website natin. Kasama agad ang mga bagong memory.' : 'Ginagawang presentation ang lahat ng memory ninyo. Kayo lang ang makakakita ng preview.'}</p>
+      <div class="pair"><button class="secondary" data-act="preview" data-year="${esc(year)}">${live ? 'Buksan' : 'Preview'}</button>
+      <button class="${live ? 'secondary' : 'primary'}" data-act="publish" data-year="${esc(year)}" data-live="${live ? 1 : ''}">${live ? 'Itago muna' : 'I-publish'}</button></div></section>`;
+  }).join('');
   return `
     <h1>Journal natin</h1>
     <button class="primary" data-act="journal">+ Magdagdag ng memory</button>
@@ -221,7 +229,7 @@ function journalView() {
         <div class="about"><h3>${esc(e.title)}</h3><small>${shortDate(d)} · kuwento ni ${NAMES[e.who]}${ids.length > 1 ? ` · ${ids.length} photos, i-swipe` : ''}</small>
           ${e.note ? `<p>${esc(e.note)}</p>` : ''}
           <div class="tools"><button class="link" data-act="journal" data-id="${esc(id)}">I-edit</button><button class="link" data-act="forget" data-id="${esc(id)}">Burahin</button></div></div></article>`;
-    }).join('')}`;
+    }).join('')}${shows}`;
 }
 
 // Photos load only when they are about to be seen.
@@ -345,6 +353,18 @@ const actions = {
     if (!e || !confirm(`Burahin ang "${e.title}" at ang mga photo nito? Hindi na ito maibabalik.`)) return;
     change(`journal/${d.id}`, null);
     Object.values(e.photos || {}).forEach(deletePhoto);
+  },
+  preview(d) {
+    const show = $('#show');
+    show.innerHTML = '<button class="shut" data-act="shut" aria-label="Isara">×</button><div></div>';
+    show.showModal();
+    showMagazine(show.lastElementChild, state.room.journal, d.year, loadPhoto);
+    show.scrollTop = 0;
+  },
+  shut() { $('#show').close(); $('#show').innerHTML = ''; },
+  publish(d) {
+    if (d.live) { if (confirm(`Itago muna ang ${d.year} sa website? Hindi mabubura ang journal.`)) change(`published/y${d.year}`, null); return; }
+    if (confirm(`I-publish ang ${d.year}? Makikita ito ng sinumang may private link o QR code ninyo.`)) change(`published/y${d.year}`, true);
   },
   settings() {
     dialog.innerHTML = `<form><h2>Settings</h2>

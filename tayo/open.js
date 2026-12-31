@@ -1,4 +1,6 @@
 // The page content is encrypted. The key lives only in the private link, after the #, which browsers never send to a server.
+import { addPublishedYears } from '../year.js';
+
 const page = document.querySelector('#page');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const say = text => { page.innerHTML = `<p class="wait" role="alert">${text}</p>`; };
@@ -34,6 +36,8 @@ async function open() {
     at += length;
   }
   start();
+  // Years published from the Yalex journal appear here by themselves.
+  addPublishedYears(page.querySelector('#code').textContent, page.querySelector('.cover'), page).catch(() => {});
 }
 
 function start() {
