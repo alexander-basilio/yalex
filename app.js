@@ -1,5 +1,5 @@
 import { NAMES, DAYS, dayOf, dateOf, dueOn, paid, planFor, switchDay, monthly, summary, investTotals, valueOf } from './plan.js';
-import { state, synced, listen, setMe, change, connect, createRoom, joinRoom, refreshPrices } from './store.js';
+import { state, synced, listen, setMe, change, connect, createRoom, joinRoom, refreshPrices, savePhoto, loadPhoto, deletePhoto } from './store.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app'), nav = $('#tabs'), dialog = $('#dialog'), tour = $('#tour');
@@ -17,6 +17,7 @@ const DEFAULT_GOAL = 'Para sa future natin';
 const TABS = {
   today: ['Today', 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'],
   ipon: ['Ipon', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
+  journal: ['Journal', 'M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7'],
   invest: ['Invest', 'M4 19h16M6 15l4-5 4 3 5-7'],
   ideas: ['Ideas', 'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.6-1 1.2-1 2H9c0-.8-.3-1.4-1-2z'],
 };
@@ -40,6 +41,7 @@ const TOUR = [
   ['ipon', '.plans', 'Pumili ng plano', 'Plan A: salitan tayo. Plan B: pareho araw-araw. Pag-usapan muna natin bago palitan.'],
   ['ipon', '.bank', 'Ilipat sa bangko', 'Tuwing sahod, ilipat ang naitabi mo sa savings account, tapos i-tap ang button dito. Listahan lang ito, hindi nito ginagalaw ang pera.'],
   ['ipon', '.legend', 'Ang 365 araw', 'Nasa ibaba ang buong taon. Nakalimot? I-tap ang araw mo para habulin. Walang penalty.'],
+  ['journal', '#app [data-act=journal]', 'Journal natin', 'Pagkatapos ng date, mag-upload ng photos at magsulat ng maikling kuwento. Gagawin itong presentation sa dulo ng taon.'],
   ['invest', '#app [data-act=invest]', 'Investments natin', 'Ilista rito ang GCash shares at iba pa. Kukunin ng app ang presyo ng stock.'],
   ['ideas', '.pets', 'Mga ideas', 'Anim na paraan para makaipon pa tayong dalawa.'],
   ['today', '.me', 'Ang code natin', 'I-tap ang mukha mo para makita ang code o ulitin ang guide na ito. Tara, simulan na natin!'],
@@ -201,6 +203,47 @@ function investView() {
     <p class="quiet foot">Presyo mula sa pampublikong PSE feed, hindi live. Hindi kasama ang fees at tax. Hindi nakakonekta sa GCash.</p>`;
 }
 
+function journalView() {
+  const entries = Object.entries(state.room.journal || {}).sort((a, b) => b[1].date.localeCompare(a[1].date) || b[0].localeCompare(a[0]));
+  let month = '';
+  return `
+    <h1>Journal natin</h1>
+    <button class="primary" data-act="journal">+ Magdagdag ng memory</button>
+    ${entries.length ? '' : `<section class="card empty first"><div class="cast pets">${chibi('yanna', 'pet-cozy')}${chibi('alex', 'pet-cozy')}</div>
+      <h2>Dito magsisimula ang 2027 natin</h2><p>Kahit isang photo at isang pangungusap kada date, sapat na.</p></section>`}
+    ${entries.map(([id, e]) => {
+      const d = new Date(e.date + 'T00:00'), m = d.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+      const heading = m === month ? '' : `<h2 class="month">${m}</h2>`; month = m;
+      const ids = Object.values(e.photos || {});
+      return `${heading}<article class="memory">
+        <div class="photos" ${ids.length > 1 ? 'tabindex="0" role="group" aria-label="Mga photo, i-swipe"' : ''}>${ids.map((p, i) => `<img data-photo="${esc(p)}" alt="${esc(e.title)}, photo ${i + 1}">`).join('')}</div>
+        <div class="about"><h3>${esc(e.title)}</h3><small>${shortDate(d)} · kuwento ni ${NAMES[e.who]}${ids.length > 1 ? ` · ${ids.length} photos, i-swipe` : ''}</small>
+          ${e.note ? `<p>${esc(e.note)}</p>` : ''}
+          <div class="tools"><button class="link" data-act="journal" data-id="${esc(id)}">I-edit</button><button class="link" data-act="forget" data-id="${esc(id)}">Burahin</button></div></div></article>`;
+    }).join('')}`;
+}
+
+// Photos load only when they are about to be seen.
+const photoWatcher = new IntersectionObserver(seen => seen.forEach(async ({ isIntersecting, target }) => {
+  if (!isIntersecting) return;
+  photoWatcher.unobserve(target);
+  try { target.src = await loadPhoto(target.dataset.photo); }
+  catch { target.classList.add('missing'); target.alt = 'Hindi ma-load ang photo. Buksan ulit kapag may internet.'; }
+}), { rootMargin: '400px' });
+
+// Shrinks a photo on the phone. Redrawing it also drops hidden details such as the location.
+async function shrink(file) {
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  try {
+    await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * k); canvas.height = Math.round(img.naturalHeight * k);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', .8);
+  } finally { URL.revokeObjectURL(img.src); }
+}
+
 const ideasView = () => `
   <h1>Ideas para sa dalawa</h1>
   <div class="cast pets">${chibi('yanna', 'pet-cozy')}${chibi('alex', 'pet-cozy')}</div>
@@ -238,9 +281,11 @@ function render() {
   app.innerHTML = `<header><div><strong>Yalex</strong><small>Konti ngayon, atin bukas.</small></div>
       <button class="me" data-act="settings" aria-label="Settings"><img src="img/${state.me}-suit.png" alt=""></button></header>
     ${!synced ? '<p class="status">Sa phone na ito lang muna naka-save.</p>' : state.status ? `<p class="status" role="status">${state.status}</p>` : ''}
-    ${{ today: todayView, ipon: iponView, invest: investView, ideas: ideasView }[tab](day, s)}`;
+    ${{ today: todayView, ipon: iponView, journal: journalView, invest: investView, ideas: ideasView }[tab](day, s)}`;
   if (opened) for (const [id, open] of Object.entries(opened)) $('#' + id).open = open;
   if (focused) document.getElementById(focused)?.focus();
+  photoWatcher.disconnect();
+  app.querySelectorAll('[data-photo]').forEach(i => photoWatcher.observe(i));
   nav.innerHTML = Object.entries(TABS).map(([id, [name, path]]) =>
     `<button id="tab-${id}" data-act="tab" data-tab="${id}" ${id === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${name}</button>`).join('');
 }
@@ -285,6 +330,21 @@ const actions = {
         <label>Ilang shares<input name="shares" type="number" inputmode="decimal" min="0.0001" step="any"></label></div></fieldset>
       <label>Kanino?<select name="who"><option value="both">Tayong dalawa</option><option value="alex">Alex</option><option value="yanna">Yanna</option></select></label>`);
   },
+  journal(d) {
+    const e = state.room.journal?.[d.id];
+    ask(e ? 'I-edit ang memory' : 'Bagong memory', 'journal', `<input type="hidden" name="id" value="${esc(e ? d.id : '')}">
+      ${e ? '' : '<label>Photos (hanggang 6)<input name="photos" type="file" accept="image/*" multiple required></label>'}
+      <label>Saan o ano ito?<input name="title" maxlength="60" required placeholder="Samgyup sa Tagaytay" value="${esc(e?.title)}"></label>
+      <label>Kailan?<input name="date" type="date" required value="${esc(e?.date || isoToday())}"></label>
+      <label>Kuwento (optional)<textarea name="note" maxlength="600" rows="4" placeholder="Ano ang nakakatawa, masarap, o hindi mo makakalimutan?">${esc(e?.note)}</textarea></label>
+      <p class="error" role="alert"></p>`);
+  },
+  forget(d) {
+    const e = state.room.journal?.[d.id];
+    if (!e || !confirm(`Burahin ang "${e.title}" at ang mga photo nito? Hindi na ito maibabalik.`)) return;
+    change(`journal/${d.id}`, null);
+    Object.values(e.photos || {}).forEach(deletePhoto);
+  },
   settings() {
     dialog.innerHTML = `<form><h2>Settings</h2>
       ${state.code ? `<p>Code natin. Ibigay lang sa isa't isa, at itago ang kopya.</p><output class="code">${state.code}</output><button type="button" class="secondary" data-act="copy">Kopyahin</button>` : ''}
@@ -314,6 +374,28 @@ const forms = {
     change(`invest/${newId()}`, { name: f.name.trim(), who: f.who, amount: +f.amount, ...(code && { code, shares: +f.shares }) });
     refreshPrices();
   },
+  async journal(f, form) {
+    const old = state.room.journal?.[f.id], entry = { title: f.title.trim(), date: f.date, note: f.note.trim() };
+    if (old) { dialog.close(); return change(`journal/${f.id}`, { ...old, ...entry }); }
+    const files = [...form.elements.photos.files], error = form.querySelector('.error'), buttons = form.querySelectorAll('button'), save = buttons[1];
+    if (files.length > 6) { error.textContent = 'Hanggang 6 na photos lang kada memory.'; return; }
+    buttons.forEach(b => { b.disabled = true; }); error.textContent = '';
+    const ids = [];
+    try {
+      for (const file of files) {
+        save.textContent = `Ina-upload ${ids.length + 1}/${files.length}…`;
+        const small = await shrink(file).catch(() => { throw new Error(`Hindi mabasa ang ${file.name}. Pumili ng ibang photo.`); });
+        const id = newId();
+        await savePhoto(id, small).catch(() => { throw new Error('Hindi na-upload. I-check ang internet, tapos subukan ulit. Nandito pa ang sinulat mo.'); });
+        ids.push(id);
+      }
+      change(`journal/${newId()}`, { ...entry, who: state.me, photos: ids });
+      dialog.close();
+    } catch (e) {
+      ids.forEach(deletePhoto); // do not leave half an album online
+      buttons.forEach(b => { b.disabled = false; }); save.textContent = 'I-save'; error.textContent = e.message;
+    }
+  },
   async join(f) {
     if (state.room.ticks && !confirm('Papalitan ng shared data ang naka-save sa phone na ito. Ituloy?')) return;
     try { if (!await joinRoom(f.code)) $('.error').textContent = 'Walang nakitang ganyang code. Paki-check ulit.'; }
@@ -334,8 +416,8 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const run = forms[e.target.dataset.form];
   const data = Object.fromEntries(new FormData(e.target));
-  if (dialog.open) dialog.close();
-  run?.(data);
+  if (dialog.open && e.target.dataset.form !== 'journal') dialog.close(); // the journal closes itself after uploading
+  run?.(data, e.target);
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { update(); connect(); } });
 addEventListener('online', connect);

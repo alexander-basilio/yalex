@@ -17,10 +17,14 @@ let onChange = () => {};
 let stream, flushing = false, fetchId = 0;
 
 export const listen = fn => { onChange = fn; };
-const url = (path = '', code = state.code) => `${DB_URL.replace(/\/$/, '')}/rooms/${code}${path && '/' + path}.json`;
+// Journal photos ("photo:<id>") live beside the room, not in it, so they are not downloaded again on every sync.
+const url = (path = '', code = state.code) => {
+  const base = `${DB_URL.replace(/\/$/, '')}/rooms/${code}`;
+  return path.startsWith('photo:') ? `${base}-journal/${encodeURIComponent(path.slice(6))}.json` : `${base}${path && '/' + path}.json`;
+};
 
-async function request(u, options) {
-  const r = await fetch(u, { ...options, signal: AbortSignal.timeout(15000) });
+async function request(u, options, wait = 15000) {
+  const r = await fetch(u, { ...options, signal: AbortSignal.timeout(wait) });
   if (!r.ok) throw new Error(`Database error ${r.status}`);
   return r.json();
 }
@@ -98,6 +102,27 @@ export async function joinRoom(typed) {
   if (!room) return false;
   useCode(code, room);
   return true;
+}
+
+export const savePhoto = (id, dataUrl) => request(url(`photo:${id}`), { method: 'PUT', body: JSON.stringify(dataUrl) }, 60000);
+
+export async function deletePhoto(id) {
+  change(`photo:${id}`, null); // goes through the outbox, so it is still deleted online if we are offline now
+  photos.delete(id);
+  await (await caches.open('photos')).delete(url(`photo:${id}`));
+}
+
+const photos = new Map(); // id -> promise of a picture address
+export function loadPhoto(id) {
+  if (!photos.has(id)) photos.set(id, fetchPhoto(id).catch(e => { photos.delete(id); throw e; }));
+  return photos.get(id);
+}
+async function fetchPhoto(id) {
+  const u = url(`photo:${id}`), cache = await caches.open('photos'), kept = await cache.match(u);
+  const data = kept ? await kept.json() : await request(u, {}, 60000);
+  if (!data?.startsWith('data:image/jpeg;base64,')) throw new Error('No such photo');
+  if (!kept) await cache.put(u, new Response(JSON.stringify(data)));
+  return URL.createObjectURL(await (await fetch(data)).blob());
 }
 
 // shortcut: free community price feed (end-of-day, no guarantee), swap the URL here if it ever shuts down
