@@ -56,3 +56,24 @@ section > .hint { font-size: 1rem; font-weight: 700; color: #ffd98a; }
 .guide { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; margin: 16px 0 4px; }
 .guide svg { display: block; width: 100%; max-width: 170px; margin: 0 auto 8px; font-family: inherit; }
 .guide p { font-size: .88rem; line-height: 1.4; }
+
+.after, .later .ny, .later canvas { display: none; }
+.later .after { display: inline; }
+section > canvas, section > .lights { position: absolute; }
+.lights { top: env(safe-area-inset-top); left: 0; width: 100%; }
+@media (prefers-reduced-motion: no-preference) { .lights circle { animation: twinkle 2.6s ease-in-out infinite; } }
+@keyframes twinkle { 50% { opacity: .45; } }
+.friends { display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
+.friends img { height: 100%; }
+.stage { height: 170px; justify-content: center; margin-bottom: 18px; }
+.side { height: 118px; margin-bottom: 18px; }
+section:nth-of-type(even) > .side { justify-content: flex-end; }
+.perch { height: 112px; justify-content: center; gap: 26px; margin-bottom: -7px; z-index: 1; }
+
+/* After New Year week: the same story in soft daylight */
+.later { color-scheme: light; background: #d3e7f0; color: #3d2a20; }
+.later section { background: linear-gradient(var(--c), var(--d)); }
+.later .stars::before { opacity: .55; background: radial-gradient(60px 22px at 25% 30%, #fff, transparent 70%), radial-gradient(90px 28px at 75% 62%, #fff, transparent 70%); background-size: 420px 460px; }
+.later .year, .later section > .hint { color: #7a4a14; }
+.later .cover button { background: #4b6b44; color: #fff; }
+.later .photo { box-shadow: 0 14px 30px #6b4a2a33; }
