@@ -1,2 +1,5 @@
 .claude/
 private/
+.env
+.env.*
+!.env.example
